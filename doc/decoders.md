@@ -1,6 +1,6 @@
 # Decoders
 
-`decoder.py` provides four decoders. They operate on batches of binary arrays;
+`decoder.py` provides five decoders. They operate on batches of binary arrays;
 they do not run circuits or apply corrections to a `PauliFrame` automatically.
 See [Stabilizer Codes](stabilizer_codes.md) for code construction and Pauli
 conventions.
@@ -10,7 +10,8 @@ conventions.
 | `KnillDecoder` | Single-basis measurement flips | Two logical bits, possibly erased | Hard decisions; no rate parameter |
 | `PoulinDecoder` | Single-basis flips or syndrome | Single-basis physical recovery and logical probabilities | Independent identical bit errors |
 | `CombinedPoulinDecoder` | Full stabilizer syndrome | Full Pauli recovery and logical probabilities | Independent identical Pauli errors |
-| `JointPoulinDecoder` | Measurement and corrected-output syndromes, first recovery's logical index | Output Pauli recovery and logical probabilities | Independent identical joint Pauli pairs |
+| `JointPoulinDecoder` | Full stabilizer syndrome and optional flag flips | Full Pauli recovery and logical probabilities | Arbitrary joint block distribution |
+| `ECTHistoryDecoder` | Measurement and corrected-output syndromes, first recovery's logical index | Output Pauli recovery and logical probabilities | Independent identical joint Pauli pairs |
 
 Rows always represent shots. Binary arithmetic is modulo two; `^` is XOR
 for binary integer arrays. A full Pauli recovery has columns `[X bits | Z bits]`.
@@ -93,16 +94,18 @@ of the selected binary component on each physical qubit, with `0 < p < 1`.
 For a depolarizing channel of total rate `q`, either component has rate
 `2*q/3`, since Y contributes to both.
 
-The implementation is specialized to the C4/C6 matrices and decomposition:
-its leaf pure-error generators are defined only for names `C4` and `C6`,
-and recursion groups two logical qubits per child. The `CSSCode` type
-annotation does not imply support for arbitrary CSS codes or Qp leaves.
+The decoder supports concatenated Steane and C4/C6 codes. Each child passes
+a posterior over its `2**child.k` logical classes to the parent. The parent
+sums over stabilizer choices for each logical class before choosing a recovery.
+The level-2 Steane code has 49 physical qubits and 24 checks per component.
+The first 21 syndrome bits are seven groups of three inner checks. The last
+three are the outer checks. This assumes perfect syndrome information.
 
 ```python
 import numpy as np
-from dorsim import PoulinDecoder, get_c4c6_code
+from dorsim import PoulinDecoder, get_steane_code
 
-code = get_c4c6_code(2)
+code = get_steane_code(2)
 decoder = PoulinDecoder("X", code, p=0.01)
 measurements = np.zeros((3, code.n), dtype=np.uint8)
 measurements[0, 0] = 1
@@ -114,12 +117,13 @@ assert probabilities[-1].shape == (3, 2**code.k)
 
 `decode_measurement(m)` takes `(shots, n)` and computes
 `(m @ decoder.check.T) % 2`. `decode(s)` and `decode_syndrome(s)` instead
-take `(shots, (n-k)//2)`. They return a `(shots, n)` recovery and a dictionary
+take `(shots, decoder.check.shape[0])`. They return a `(shots, n)` recovery and a dictionary
 whose `-1` entry is the normalized natural-log logical posterior.
 
 `decode_code(m, code=None)` is a measurement-input wrapper; an alternate code
 creates a temporary decoder. `decode_c4c6(m, level)` does likewise for a
-C4/C6 level. `set_physical_rate(p)` changes the common physical rate and
+C4/C6 level and `decode_steane(m, level)` for a Steane level.
+`set_physical_rate(p)` changes the common physical rate and
 clears cached tables. This decoder treats X and Z separately and does not
 retain their correlation through Y errors.
 
@@ -130,9 +134,9 @@ general valid `StabilizerCode` objects, including concatenated trees.
 
 ```python
 import numpy as np
-from dorsim import CombinedPoulinDecoder, StabilizerCode
+from dorsim import CombinedPoulinDecoder, CSSCode
 
-code = StabilizerCode.steane()
+code = CSSCode.steane()
 p = 0.01
 decoder = CombinedPoulinDecoder(code, px=p/3, py=p/3, pz=p/3)
 
@@ -191,6 +195,65 @@ Classes within `1e-12` of the maximum log likelihood select the first index.
 Zero-probability physical channels are supported, but an impossible syndrome
 has no normalized posterior (its log probabilities remain `-inf`).
 
+## JointPoulinDecoder
+
+Use `JointPoulinDecoder(code, joint_prob)` for exact maximum-likelihood
+decoding of a small block. The former two-syndrome decoder and its
+`from_ect_rates` factory are now available as `ECTHistoryDecoder`.
+
+Each row of `joint_prob` is a distribution over all physical errors given
+one flag record. Shape is `(2**m, 4**n)`, including one row for no flags.
+Indices read bits from most to least significant, in measurement order
+for flags and in `[x | z]` order for errors. A single qubit uses I, Z, X, Y.
+The full distribution grows exponentially with the total number of qubits.
+
+```python
+import numpy as np
+from dorsim import Circuit, JointPoulinDecoder, CSSCode
+
+code = CSSCode.steane()
+verify = Circuit(8).r([7]).cx([0, 7, 5, 7, 6, 7]).m([7])
+a = JointPoulinDecoder.get_joint_prob_from_circuit(Circuit(7), 0.01)
+b, weights = JointPoulinDecoder.get_joint_prob_from_circuit(
+    verify, 0.02, return_flag_prob=True
+)
+# Independent preparations of B and C with the same verification model.
+model = JointPoulinDecoder.get_ect_prob(a, b, b)
+decoder = JointPoulinDecoder(code, model)
+syndrome = np.zeros((2, 6), dtype=np.uint8)
+flags = np.array([[0, 0], [1, 0]], dtype=np.uint8)
+recovery, log_probs = decoder.decode(syndrome, flags)
+posterior = decoder.decode_soft(syndrome, flags)
+assert np.allclose(posterior, np.exp(log_probs[-1]))
+```
+
+Verification applies independent `DEPOLARIZE1(p)` errors before the circuit.
+The ideal reference starts with every qubit in the zero state. Use H for
+plus preparation. Measure each flag once and leave the data unmeasured.
+Data order follows ascending qubit index. Supply flag flips relative to the
+ideal record. Random ideal measurements and extra circuit noise raise errors.
+The optional weights give P(f), so `weights @ b` recovers the unconditional
+distribution.
+
+`get_joint_prob(a, b, T_a, T_b)` combines independent blocks by XOR convolution
+of their binary linear images. The matrices act on column vectors, default
+to identity and may be singular. The output concatenates A's flags before B's.
+Shared flags or dependent blocks require their full joint model. Passing
+`independent=False` raises an error because separate arrays cannot describe it.
+
+`get_ect_prob(a, b, c)` assumes errors **before H on B**, then CX from B to C
+and CX from A to B. The returned order is `[m_Z | m_X]` for dorsim's Pauli
+checks, where `m_Z = x_A ^ z_B` and `m_X = z_A ^ x_B ^ z_C`. Flag order is
+A, B, C. The simulation in the next section uses a different insertion point.
+
+`decode` and `decode_syndrome` take binary arrays of shape `(shots, n-k)`
+and `(shots, m)`. Omit flags for unconditional models. The decoder sums
+the probability of all stabilizer-equivalent errors before selecting the
+most likely logical class. `joint_logical_prob[f, s]` contains the posterior
+and `lookup_table[f, s]` its first maximizing index. Impossible records have
+zero posterior, log probabilities of negative infinity and class index zero.
+Use `set_joint_error_model(joint_prob)` to rebuild both tables.
+
 ## Teleportation: Input And Two Bell Halves
 
 The ECT circuit used in `tests/steane_concat_vs.py` has three encoded blocks:
@@ -232,10 +295,10 @@ this circuit's noise model. They generally differ from the physical rates
 on any one block. Noise added after Bell preparation or at circuit gates
 requires a model appropriate to that circuit.
 
-## JointPoulinDecoder: Correlated ECT Recovery
+## ECTHistoryDecoder: Correlated ECT Recovery
 
 This decoder retains the correlation between `M` and `D = M XOR F`.
-Its constructor is `JointPoulinDecoder(code, joint_md)`, where `joint_md`
+Its constructor is `ECTHistoryDecoder(code, joint_md)`, where `joint_md`
 is a normalized, finite, strictly positive `(4, 4)` probability table.
 Rows label M and columns label D, both in physical channel order
 **[I, X, Z, Y]**. The same joint distribution applies independently at every
@@ -243,7 +306,7 @@ physical position. `set_joint_error_model(joint_md)` copies a new table and
 clears the leaf probability cache. These inputs are trusted; the class does
 not validate them.
 
-`JointPoulinDecoder.from_ect_rates(code, p_a, p_b, p_c)` constructs the
+`ECTHistoryDecoder.from_ect_rates(code, p_a, p_b, p_c)` constructs the
 table for the circuit above by enumerating independent depolarizing errors
 on A/B/C. Supply finite rates in `[0, 1]` that produce a strictly positive
 kernel. Unlike the single-table Combined decoder, this table preserves the
@@ -255,10 +318,10 @@ it from the simulated frame is a simulation convenience.
 
 ```python
 import numpy as np
-from dorsim import CombinedPoulinDecoder, JointPoulinDecoder, StabilizerCode
+from dorsim import CombinedPoulinDecoder, ECTHistoryDecoder, CSSCode
 
-code = StabilizerCode.steane()
-joint = JointPoulinDecoder.from_ect_rates(code, 0.01, 0.02, 0.03)
+code = CSSCode.steane()
+joint = ECTHistoryDecoder.from_ect_rates(code, 0.01, 0.02, 0.03)
 marginal_m = joint.joint_md.sum(axis=1)  # Order: I, X, Z, Y
 first = CombinedPoulinDecoder(
     code, px=marginal_m[1], py=marginal_m[3], pz=marginal_m[2]

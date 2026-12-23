@@ -4,7 +4,7 @@ import numpy as np
 from dorsim import (
     CombinedPoulinDecoder,
     CSSCode,
-    JointPoulinDecoder,
+    ECTHistoryDecoder,
     StabilizerCode,
     concat_code,
 )
@@ -222,7 +222,7 @@ def test_combined_decoder_returns_shared_internal_logical_index():
 def test_joint_ect_kernel_has_exact_marginals():
     code = StabilizerCode.steane()
     p_a, p_b, p_c = 0.03, 0.05, 0.08
-    decoder = JointPoulinDecoder.from_ect_rates(
+    decoder = ECTHistoryDecoder.from_ect_rates(
         code,
         p_a,
         p_b,
@@ -253,7 +253,7 @@ def test_joint_ect_kernel_has_exact_marginals():
 
 def test_joint_leaf_matches_exhaustive_enumeration_and_recovery():
     code = CSSCode.c4()
-    decoder = JointPoulinDecoder.from_ect_rates(code, 0.04, 0.07, 0.09)
+    decoder = ECTHistoryDecoder.from_ect_rates(code, 0.04, 0.07, 0.09)
     syndrome_m = np.array([[0, 1], [1, 0]], dtype=np.uint8)
     syndrome_d = np.array([[1, 1], [1, 0]], dtype=np.uint8)
     syndrome_f = syndrome_m ^ syndrome_d
@@ -288,9 +288,11 @@ def test_joint_leaf_matches_exhaustive_enumeration_and_recovery():
 
 def test_joint_steane_uses_measurement_syndrome_history():
     code = StabilizerCode.steane()
-    decoder = JointPoulinDecoder.from_ect_rates(code, 0.06, 0.06, 0.06)
-    syndrome_m = np.array([[0, 0, 1, 0, 1, 0]], dtype=np.uint8)
-    syndrome_d = np.array([[0, 0, 0, 0, 1, 1]], dtype=np.uint8)
+    decoder = ECTHistoryDecoder.from_ect_rates(code, 0.06, 0.06, 0.06)
+    # In Goto order the logical support is the set of columns whose
+    # first check bit is zero. Exchange check bits 0 and 2 in each half.
+    syndrome_m = np.array([[1, 0, 0, 0, 1, 0]], dtype=np.uint8)
+    syndrome_d = np.array([[0, 0, 0, 1, 1, 0]], dtype=np.uint8)
     _, result = decoder.decode_syndrome(
         syndrome_m,
         syndrome_m ^ syndrome_d,
@@ -306,7 +308,7 @@ def test_joint_steane_uses_measurement_syndrome_history():
 def test_joint_recursive_result_matches_exhaustive_enumeration():
     qp = CSSCode.qp()
     code = concat_code(CSSCode.c4(), [qp, qp])
-    decoder = JointPoulinDecoder.from_ect_rates(code, 0.03, 0.06, 0.08)
+    decoder = ECTHistoryDecoder.from_ect_rates(code, 0.03, 0.06, 0.08)
     syndrome_m = np.array([[0, 1]], dtype=np.uint8)
     syndrome_d = np.array([[1, 1]], dtype=np.uint8)
     logical_m = 5

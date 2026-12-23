@@ -4,7 +4,7 @@ from dorsim import (
     Circuit,
     PauliFrame,
     CombinedPoulinDecoder,
-    JointPoulinDecoder,
+    ECTHistoryDecoder,
     StabilizerCode,
     concat_code,
 )
@@ -53,7 +53,7 @@ def steane_concat_run():
         decoder_combined = CombinedPoulinDecoder(code, 1/4, 1/4, 1/4)
 
         for p in plist:
-            decoder_joint = JointPoulinDecoder.from_ect_rates(
+            decoder_joint = ECTHistoryDecoder.from_ect_rates(
                 code,
                 p,
                 p,

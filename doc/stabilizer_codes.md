@@ -30,9 +30,10 @@ ordering in the decoders.
 ## Built-In Codes
 
 ```python
-from dorsim import CSSCode, StabilizerCode, get_c4c6_code
+from dorsim import CSSCode, get_c4c6_code, get_steane_code
 
-steane = StabilizerCode.steane()  # [[7,1,3]], a StabilizerCode object
+steane = CSSCode.steane()         # [[7,1,3]]
+steane2 = get_steane_code(2)      # [[49,1,9]]
 c4 = CSSCode.c4()                # [[4,2,2]]
 c6 = CSSCode.c6()                # [[6,2,2]]
 qp = CSSCode.qp()                # Unencoded pair: n=2, k=2, no stabilizers
@@ -45,7 +46,15 @@ assert c4.get_lz().shape == (2, 4)
 
 `CSSCode` subclasses `StabilizerCode`. Its `get_lx()` returns the X half
 of `logical_x`; `get_lz()` returns the Z half of `logical_z`.
-`StabilizerCode.steane()` uses CSS operators but returns the general class.
+`StabilizerCode.steane()` remains a compatibility alias for `CSSCode.steane()`.
+Both return a `CSSCode` in dorsim's Goto preparation order.
+
+`get_steane_code(level)` starts with the seven-qubit Steane code at level 1.
+Each additional level encodes seven copies of the previous level using an
+outer Steane code. The resulting parameters are `[[7**level, 1, 3**level]]`.
+See [Section II of arXiv:2403.09978](https://arxiv.org/pdf/2403.09978#page=2)
+for the level-2 construction. Use dorsim's stabilizer order for syndromes
+because the paper labels the physical qubits differently.
 
 For positive integer `level`, `get_c4c6_code(level)` starts with C4 at level 1,
 then places a C6 outer code over three copies of the previous level. Thus
@@ -59,13 +68,13 @@ with the children's logical qubits, in child order and then logical-qubit order.
 It requires `sum(child.k for child in children) == parent.n`.
 
 ```python
-from dorsim import CSSCode, StabilizerCode, concat_code
+from dorsim import CSSCode, concat_code
 
 c4 = CSSCode.c4()
 c4c6 = concat_code(CSSCode.c6(), [c4, c4, c4])
 assert (c4c6.n, c4c6.k) == (12, 2)
 
-steane = StabilizerCode.steane()
+steane = CSSCode.steane()
 steane2 = concat_code(steane, [steane] * 7)
 assert (steane2.n, steane2.k) == (49, 1)
 ```

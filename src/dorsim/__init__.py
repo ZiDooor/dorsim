@@ -5,9 +5,11 @@ from .stab_code import (
     StabilizerCode,
     concat_code,
     get_c4c6_code,
+    get_steane_code,
 )
 from .decoder import (
     CombinedPoulinDecoder,
+    ECTHistoryDecoder,
     JointPoulinDecoder,
     KnillDecoder,
     PoulinDecoder,
@@ -20,6 +22,7 @@ __all__ = [
     "CombinedPoulinDecoder",
     "CSSCode",
     "Circuit",
+    "ECTHistoryDecoder",
     "JointPoulinDecoder",
     "KnillDecoder",
     "Operation",
@@ -29,5 +32,6 @@ __all__ = [
     "TableauSim",
     "concat_code",
     "get_c4c6_code",
+    "get_steane_code",
     "target_rec",
 ]

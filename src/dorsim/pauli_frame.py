@@ -45,14 +45,14 @@ class PauliFrame:
         return self.update(selected, circuit=circuit)
 
     @classmethod
-    def bunch(cls, frames, *, circuit: Circuit, seed: int | None = None) -> "PauliFrame":
-        frames = list(frames)
-        shots = min(frame.shots for frame in frames)
-        total_n = sum(frame.n for frame in frames)
+    def bunch(cls, pframes, *, circuit: Circuit, seed: int | None = None) -> "PauliFrame":
+        pframes = list(pframes)
+        shots = min(pframe.shots for pframe in pframes)
+        total_n = sum(pframe.n for pframe in pframes)
         assert circuit.num_qubits == total_n
 
-        x_part = np.concatenate([frame.frame[:shots, : frame.n] for frame in frames], axis=1)
-        z_part = np.concatenate([frame.frame[:shots, frame.n :] for frame in frames], axis=1)
+        x_part = np.concatenate([pframe.frame[:shots, : pframe.n] for pframe in pframes], axis=1)
+        z_part = np.concatenate([pframe.frame[:shots, pframe.n :] for pframe in pframes], axis=1)
 
         out = cls.__new__(cls)
         out.circuit = circuit

@@ -58,7 +58,7 @@ samples = measurement_flips ^ reference[None, :]
 - [Update Rules](update_rules.md): math details for appending and prepending gates.
 - [Stabilizer Codes](stabilizer_codes.md): code matrices, built-in codes, syndromes,
   and concatenation.
-- [Decoders](decoders.md): all four decoders, calling conventions, noise models,
+- [Decoders](decoders.md): all five decoders, calling conventions, noise models,
   and error-correcting teleportation.
 - [Source Modules And Lower-Level Helpers](development.md): Pauli arithmetic,
   Clifford conjugation, command-line demo, and Stim checks.
@@ -70,8 +70,8 @@ The main package imports are:
 ```python
 from dorsim import (
     Circuit, Operation, TableauSim, PauliFrame, target_rec,
-    StabilizerCode, CSSCode, concat_code, get_c4c6_code,
-    KnillDecoder, PoulinDecoder, CombinedPoulinDecoder, JointPoulinDecoder,
+    StabilizerCode, CSSCode, concat_code, get_c4c6_code, get_steane_code,
+    KnillDecoder, PoulinDecoder, CombinedPoulinDecoder, JointPoulinDecoder, ECTHistoryDecoder,
 )
 ```
 

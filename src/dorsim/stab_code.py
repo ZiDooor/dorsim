@@ -15,25 +15,6 @@ class StabilizerCode:
     parent: "StabilizerCode | None" = None
     _pure_errors: np.ndarray | None = field(default=None, init=False, repr=False)
 
-    def steane():
-        return StabilizerCode(
-            name="Steane",
-            n=7,
-            k=1,
-            stabilizers=np.array(
-                [[1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-                [0, 1, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
-                [0, 0, 1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0],
-                [0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0],
-                [0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1, 1, 0],
-                [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1]],
-                dtype=np.uint8),
-            logical_x=np.array([[1, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
-                               dtype=np.uint8),
-            logical_z=np.array([[0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0, 0]],
-                               dtype=np.uint8)
-        )
-
     @property
     def pure_errors(self) -> np.ndarray:
         if self._pure_errors is None:
@@ -73,7 +54,28 @@ class CSSCode(StabilizerCode):
 
     def get_lz(self) -> np.ndarray:
         return self.logical_z[:, self.n :]
-    
+
+    @staticmethod
+    def steane() -> "CSSCode":
+        """Return the [[7, 1, 3]] code in Goto preparation order."""
+        return CSSCode(
+            name="Steane",
+            n=7,
+            k=1,
+            stabilizers=np.array(
+                [[0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0],
+                [1, 1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+                [1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+                [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1],
+                [0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 0, 1, 1, 0],
+                [0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1]],
+                dtype=np.uint8),
+            logical_x=np.array([[1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+                               dtype=np.uint8),
+            logical_z=np.array([[0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0]],
+                               dtype=np.uint8)
+        )
+
     def c4():
         return CSSCode(
             name="C4",
@@ -199,4 +201,15 @@ def get_c4c6_code(level: int) -> CSSCode:
     code = CSSCode.c4()
     for _ in range(1, level):
         code = concat_code(CSSCode.c6(), [code, code, code])
+    return code
+
+
+def get_steane_code(level: int) -> CSSCode:
+    """Return the level-L concatenated Steane code with n=7**L and k=1."""
+    if level < 1:
+        raise ValueError("Steane level must be at least 1")
+    base = CSSCode.steane()
+    code = base
+    for _ in range(1, level):
+        code = concat_code(base, [code] * base.n)
     return code
